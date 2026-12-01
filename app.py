@@ -3,11 +3,45 @@ import os
 import secrets
 import datetime
 import pandas as pd
-from supabase import create_client, Client
+import requests
 
+# ==========================================
+# 1. إعدادات الاتصال المباشر بالسحابة (Supabase)
+# ==========================================
 SUPABASE_URL = "https://supabase.co"
-SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFvbGRicHpoYnZiYnR2Ynl3b3dvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwNzQyMzAsImV4cCI6MjExMTY1MDIzMH0.YTx9ms0xU7el0sp1pWQ3Reex-jFfAm1dyAnMkRZXa60"
-supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
+SUPABASE_KEY = "ضع_مفتاح_anon_public_الطويل_هنا"
+
+HEADERS = {
+    "apikey": SUPABASE_KEY,
+    "Authorization": f"Bearer {SUPABASE_KEY}",
+    "Content-Type": "application/json",
+    "Prefer": "return=representation"
+}
+
+def db_get(table, params=""):
+    r = requests.get(f"{SUPABASE_URL}/rest/v1/{table}?{params}", headers=HEADERS)
+    return r.json() if r.status_code == 200 else []
+
+def db_insert(table, data):
+    r = requests.post(f"{SUPABASE_URL}/rest/v1/{table}", headers=HEADERS, json=data)
+    return r.json() if r.status_code in [200, 201] else []
+
+def db_update(table, params, data):
+    requests.patch(f"{SUPABASE_URL}/rest/v1/{table}?{params}", headers=HEADERS, json=data)
+
+def db_delete(table, params):
+    requests.delete(f"{SUPABASE_URL}/rest/v1/{table}?{params}", headers=HEADERS)
+
+def upload_media(file_name, file_bytes, content_type):
+    up_headers = {
+        "apikey": SUPABASE_KEY,
+        "Authorization": f"Bearer {SUPABASE_KEY}",
+        "Content-Type": content_type
+    }
+    r = requests.post(f"{SUPABASE_URL}/storage/v1/object/media/{file_name}", headers=up_headers, data=file_bytes)
+    if r.status_code in:
+        return f"{SUPABASE_URL}/storage/v1/object/public/media/{file_name}"
+    return ""
 
 st.set_page_config(page_title="نظام توظيف مصففات الشعر", layout="wide")
 
@@ -31,17 +65,17 @@ query_params = st.query_params
 token = query_params.get("token", None)
 
 # ==========================================
-# 1. واجهة أصحاب الصالونات (الرابط المؤقت)
+# 2. واجهة أصحاب الصالونات (الرابط المؤقت)
 # ==========================================
 if token:
     show_logo()
-    res = supabase.table("links").select("*").eq("token", token).execute()
+    links = db_get("links", f"token=eq.{token}")
     
-    if not res.data:
+    if not links:
         st.error("عذراً، هذا الرابط غير صحيح.")
         st.stop()
         
-    link_data = res.data[0]
+    link_data = links[0]
     salon_name = link_data["salon_name"]
     expires_at = datetime.datetime.fromisoformat(link_data["expires_at"].replace("Z", "+00:00"))
     
@@ -52,26 +86,20 @@ if token:
     st.title(f"مرحباً بك: {salon_name} 💇‍♀️")
     st.info(f"هذا الرابط مخصص لك وصالح حتى: {expires_at.strftime('%Y-%m-%d %H:%M')} (بتوقيت جرينتش)")
     
-    stylists_res = supabase.table("stylists").select("*").eq("status", "متاحة").execute()
-    stylists = stylists_res.data
+    stylists = db_get("stylists", "status=eq.متاحة")
     
     if not stylists:
         st.warning("لا توجد مرشحات متاحات للعرض حالياً.")
     else:
         for sty in stylists:
             sty_id = sty["id"]
-            act_res = supabase.table("actions").select("*").eq("token", token).eq("stylist_id", sty_id).execute()
-            if not act_res.data:
-                supabase.table("actions").insert({
-                    "token": token, 
-                    "stylist_id": sty_id, 
-                    "views": 1, 
-                    "choice": "لا يوجد"
-                }).execute()
+            acts = db_get("actions", f"token=eq.{token}&stylist_id=eq.{sty_id}")
+            if not acts:
+                db_insert("actions", {"token": token, "stylist_id": sty_id, "views": 1, "choice": "لا يوجد"})
                 current_choice = "لا يوجد"
             else:
-                act = act_res.data[0]
-                supabase.table("actions").update({"views": act["views"] + 1}).eq("id", act["id"]).execute()
+                act = acts[0]
+                db_update("actions", f"id=eq.{act['id']}", {"views": act["views"] + 1})
                 current_choice = act["choice"]
 
             with st.container(border=True):
@@ -86,14 +114,14 @@ if token:
                     
                     b1, b2, b3 = st.columns(3)
                     if b1.button("مهتم ❤️", key=f"int_{sty_id}"):
-                        supabase.table("actions").update({"choice": "مهتم"}).eq("token", token).eq("stylist_id", sty_id).execute()
+                        db_update("actions", f"token=eq.{token}&stylist_id=eq.{sty_id}", {"choice": "مهتم"})
                         st.rerun()
                     if b2.button("طلب مقابلة 📅", key=f"meet_{sty_id}"):
-                        supabase.table("actions").update({"choice": "طلب مقابلة"}).eq("token", token).eq("stylist_id", sty_id).execute()
+                        db_update("actions", f"token=eq.{token}&stylist_id=eq.{sty_id}", {"choice": "طلب مقابلة"})
                         st.rerun()
                     if b3.button("تم الاختيار ✅", key=f"sel_{sty_id}"):
-                        supabase.table("actions").update({"choice": "تم الاختيار"}).eq("token", token).eq("stylist_id", sty_id).execute()
-                        supabase.table("stylists").update({"status": "محجوزة"}).eq("id", sty_id).execute()
+                        db_update("actions", f"token=eq.{token}&stylist_id=eq.{sty_id}", {"choice": "تم الاختيار"})
+                        db_update("stylists", f"id=eq.{sty_id}", {"status": "محجوزة"})
                         st.rerun()
 
                 with col2:
@@ -105,7 +133,7 @@ if token:
                             st.image(media_url, width=350)
 
 # ==========================================
-# 2. لوحة تحكم الإدارة
+# 3. لوحة تحكم الإدارة
 # ==========================================
 else:
     show_logo()
@@ -151,15 +179,9 @@ else:
                     if uploaded_file:
                         file_ext = uploaded_file.name.split('.')[-1]
                         file_name = f"{code}_{secrets.token_hex(4)}.{file_ext}"
-                        file_bytes = uploaded_file.getvalue()
-                        supabase.storage.from_("media").upload(
-                            path=file_name, 
-                            file=file_bytes, 
-                            file_options={"content-type": uploaded_file.type}
-                        )
-                        media_url = supabase.storage.from_("media").get_public_url(file_name)
+                        media_url = upload_media(file_name, uploaded_file.getvalue(), uploaded_file.type)
                         
-                    supabase.table("stylists").insert({
+                    db_insert("stylists", {
                         "code": code,
                         "name": name,
                         "skills": skills,
@@ -168,7 +190,7 @@ else:
                         "exp": exp,
                         "media_url": media_url,
                         "status": "متاحة"
-                    }).execute()
+                    })
                     st.success(f"تم حفظ المرشحة {name} ورفع أعمالها على السحابة بنجاح!")
                 else:
                     st.error("يرجى إدخال الكود والاسم على الأقل.")
@@ -198,7 +220,7 @@ else:
                             "media_url": "",
                             "status": "متاحة"
                         })
-                    supabase.table("stylists").insert(records).execute()
+                    db_insert("stylists", records)
                     st.success(f"تم استيراد وحفظ عدد ({len(records)}) مرشحة في السحابة بنجاح!")
             except Exception as e:
                 st.error(f"حدث خطأ أثناء قراءة الملف: {e}")
@@ -206,17 +228,10 @@ else:
     # التبويب 3: إدارة المرشحات وإرفاق الصور والفيديوهات
     with tab3:
         st.subheader("تعديل بيانات المرشحات وإرفاق الصور والفيديوهات")
-        all_stylists = supabase.table("stylists").select("*").order("id", desc=True).execute().data
+        all_stylists = db_get("stylists", "order=id.desc")
         
         if not all_stylists:
             st.info("لا توجد مرشحات مسجلات في النظام حالياً.")
         else:
             stylist_options = {f"{s['code']} - {s['name']} ({s['status']})": s for s in all_stylists}
             selected_label = st.selectbox("اختر المرشحة لتعديل بياناتها أو رفع أعمالها:", list(stylist_options.keys()))
-            selected_sty = stylist_options[selected_label]
-            
-            with st.form("edit_stylist_form"):
-                ec1, ec2 = st.columns(2)
-                new_code = ec1.text_input("الكود", value=selected_sty.get("code", ""))
-                new_name = ec2.text_input("الاسم الحقيقي", value=selected_sty.get("name", ""))
-                new_exp = ec1.number_input("سنوات الخبرة", min_value=0, max_value=40, value=int(selected_sty.get("exp", 0)))
