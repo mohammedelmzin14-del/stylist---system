@@ -210,7 +210,6 @@ else:
                 st.code(f"{clean_base}/?token={new_token}")
             else:
                 st.error("يرجى كتابة اسم الصالون.")
-
     with tab4:
         st.subheader("تقرير تفاعل أصحاب الصالونات")
         actions_data = supabase.table("actions").select("*").execute().data
@@ -220,3 +219,10 @@ else:
         if actions_data:
             report = []
             for act in actions_data:
+                s_code, s_name = stylists_data.get(act["stylist_id"], ("غير معروف", "غير معروف"))
+                report.append({"الصالون": links_data.get(act["token"], "غير معروف"), "كود المرشحة": s_code, "الاسم الحقيقي": s_name, "عدد المشاهدات": act["views"], "الإجراء المتخذ": act["choice"]})
+            st.table(report)
+        else:
+            st.info("لا توجد مشاهدات أو اختيارات مسجلة حتى الآن.")
+
+  
