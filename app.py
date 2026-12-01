@@ -39,7 +39,7 @@ def upload_media(file_name, file_bytes, content_type):
         "Content-Type": content_type
     }
     r = requests.post(f"{SUPABASE_URL}/storage/v1/object/media/{file_name}", headers=up_headers, data=file_bytes)
-    if r.status_code in:
+    if r.status_code == 200:
         return f"{SUPABASE_URL}/storage/v1/object/public/media/{file_name}"
     return ""
 
