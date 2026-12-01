@@ -9,7 +9,7 @@ import requests
 # 1. إعدادات الاتصال المباشر بالسحابة (Supabase)
 # ==========================================
 SUPABASE_URL = "https://supabase.co"
-SUPABASE_KEY = "ضع_مفتاح_anon_public_الطويل_هنا"
+SUPABASE_KEY ="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFvbGRicHpoYnZiYnR2Ynl3b3dvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwNzQyMzAsImV4cCI6MjExMTY1MDIzMH0.YTx9ms0xU7el0sp1pWQ3Reex-jFfAm1dyAnMkRZXa60"
 
 HEADERS = {
     "apikey": SUPABASE_KEY,
