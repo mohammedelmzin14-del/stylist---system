@@ -6,7 +6,7 @@ import pandas as pd
 from supabase import create_client, Client
 
 SUPABASE_URL = "https://supabase.co"
-SUPABASE_KEY = "ا"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFvbGRicHpoYnZiYnR2Ynl3b3dvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwNzQyMzAsImV4cCI6MjExMTY1MDIzMH0.YTx9ms0xU7el0sp1pWQ3Reex-jFfAm1dyAnMkRZXa60
+SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFvbGRicHpoYnZiYnR2Ynl3b3dvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwNzQyMzAsImV4cCI6MjExMTY1MDIzMH0.YTx9ms0xU7el0sp1pWQ3Reex-jFfAm1dyAnMkRZXa60
 supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
 
 st.set_page_config(page_title="نظام توظيف مصففات الشعر", layout="wide")
