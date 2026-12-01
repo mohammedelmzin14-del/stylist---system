@@ -6,7 +6,7 @@ import pandas as pd
 from supabase import create_client, Client
 
 SUPABASE_URL = "https://supabase.co"
-SUPABASE_KEY = "sb_publishable_dfTnGa9xnn9vg_tnL5zA_A_MiQqW4dR"
+SUPABASE_KEY = "ضع_مفتاح_anon_public_الطويل_هنا"
 supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
 
 st.set_page_config(page_title="نظام توظيف مصففات الشعر", layout="wide")
@@ -30,6 +30,9 @@ def show_logo():
 query_params = st.query_params
 token = query_params.get("token", None)
 
+# ==========================================
+# 1. واجهة أصحاب الصالونات (الرابط المؤقت)
+# ==========================================
 if token:
     show_logo()
     res = supabase.table("links").select("*").eq("token", token).execute()
@@ -38,7 +41,7 @@ if token:
         st.error("عذراً، هذا الرابط غير صحيح.")
         st.stop()
         
-    link_data = res.data
+    link_data = res.data[0]
     salon_name = link_data["salon_name"]
     expires_at = datetime.datetime.fromisoformat(link_data["expires_at"].replace("Z", "+00:00"))
     
@@ -67,7 +70,7 @@ if token:
                 }).execute()
                 current_choice = "لا يوجد"
             else:
-                act = act_res.data
+                act = act_res.data[0]
                 supabase.table("actions").update({"views": act["views"] + 1}).eq("id", act["id"]).execute()
                 current_choice = act["choice"]
 
@@ -101,6 +104,9 @@ if token:
                         else:
                             st.image(media_url, width=350)
 
+# ==========================================
+# 2. لوحة تحكم الإدارة
+# ==========================================
 else:
     show_logo()
     if "authenticated" not in st.session_state:
@@ -118,13 +124,15 @@ else:
         st.stop()
 
     st.title("لوحة تحكم الإدارة - نظام التوظيف 🛠️")
-    tab1, tab2, tab3, tab4 = st.tabs([
+    tab1, tab2, tab3, tab4, tab5 = st.tabs([
         "➕ إضافة مرشحة يدوياً", 
         "📥 رفع جماعي (Excel)", 
+        "🖼️ إدارة المرشحات وإرفاق الأعمال",
         "🔗 إنشاء رابط لصالون", 
         "📊 متابعة المشاهدات والاختيارات"
     ])
     
+    # التبويب 1: الإضافة اليدوية
     with tab1:
         st.subheader("إضافة بيانات وأعمال مرشحة جديدة")
         with st.form("add_stylist", clear_on_submit=True):
@@ -165,6 +173,7 @@ else:
                 else:
                     st.error("يرجى إدخال الكود والاسم على الأقل.")
 
+    # التبويب 2: الرفع الجماعي عبر Excel
     with tab2:
         st.subheader("استيراد بيانات المرشحات من ملف Excel")
         st.info("يجب أن يحتوي ملف الإكسل على الأعمدة التالية: code, name, exp, salary, skills, courses")
@@ -194,35 +203,20 @@ else:
             except Exception as e:
                 st.error(f"حدث خطأ أثناء قراءة الملف: {e}")
 
+    # التبويب 3: إدارة المرشحات وإرفاق الصور والفيديوهات
     with tab3:
-        st.subheader("توليد رابط مؤقت لصاحب صالون")
-        salon_name = st.text_input("اسم الصالون")
-        days = st.number_input("مدة صلاحية الرابط (بالأيام)", min_value=1, max_value=30, value=7)
-        base_url = st.text_input("رابط موقعك الأساسي", value="https://streamlit.app")
+        st.subheader("تعديل بيانات المرشحات وإرفاق الصور والفيديوهات")
+        all_stylists = supabase.table("stylists").select("*").order("id", desc=True).execute().data
         
-        if st.button("إنشاء الرابط"):
-            if salon_name:
-                new_token = secrets.token_urlsafe(16)
-                exp_date = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=days)).isoformat()
-                supabase.table("links").insert({"token": new_token, "salon_name": salon_name, "expires_at": exp_date}).execute()
-                st.success("تم إنشاء الرابط بنجاح! انسخ الرابط التالي وأرسله لصاحب الصالون:")
-                clean_base = base_url.rstrip("/")
-                st.code(f"{clean_base}/?token={new_token}")
-            else:
-                st.error("يرجى كتابة اسم الصالون.")
-    with tab4:
-        st.subheader("تقرير تفاعل أصحاب الصالونات")
-        actions_data = supabase.table("actions").select("*").execute().data
-        links_data = {l["token"]: l["salon_name"] for l in supabase.table("links").select("*").execute().data}
-        stylists_data = {s["id"]: (s["code"], s["name"]) for s in supabase.table("stylists").select("*").execute().data}
-        
-        if actions_data:
-            report = []
-            for act in actions_data:
-                s_code, s_name = stylists_data.get(act["stylist_id"], ("غير معروف", "غير معروف"))
-                report.append({"الصالون": links_data.get(act["token"], "غير معروف"), "كود المرشحة": s_code, "الاسم الحقيقي": s_name, "عدد المشاهدات": act["views"], "الإجراء المتخذ": act["choice"]})
-            st.table(report)
+        if not all_stylists:
+            st.info("لا توجد مرشحات مسجلات في النظام حالياً.")
         else:
-            st.info("لا توجد مشاهدات أو اختيارات مسجلة حتى الآن.")
-
-  
+            stylist_options = {f"{s['code']} - {s['name']} ({s['status']})": s for s in all_stylists}
+            selected_label = st.selectbox("اختر المرشحة لتعديل بياناتها أو رفع أعمالها:", list(stylist_options.keys()))
+            selected_sty = stylist_options[selected_label]
+            
+            with st.form("edit_stylist_form"):
+                ec1, ec2 = st.columns(2)
+                new_code = ec1.text_input("الكود", value=selected_sty.get("code", ""))
+                new_name = ec2.text_input("الاسم الحقيقي", value=selected_sty.get("name", ""))
+                new_exp = ec1.number_input("سنوات الخبرة", min_value=0, max_value=40, value=int(selected_sty.get("exp", 0)))
