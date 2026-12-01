@@ -5,16 +5,12 @@ import datetime
 import pandas as pd
 from supabase import create_client, Client
 
-# ==========================================
-# 1. إعدادات الاتصال بالسحابة (Supabase)
-# ==========================================
-SUPABASE_URL = "https://aoldbpzhbvbbtvbywowo.supabase.co"
+SUPABASE_URL = "https://supabase.co"
 SUPABASE_KEY = "sb_publishable_dfTnGa9xnn9vg_tnL5zA_A_MiQqW4dR"
 supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
 
 st.set_page_config(page_title="نظام توظيف مصففات الشعر", layout="wide")
 
-# ضبط اتجاه الصفحة للعربية ومنع الترجمة التلقائية
 st.markdown("""
     <style>
     html, body, [class*="css"]  {
@@ -34,9 +30,6 @@ def show_logo():
 query_params = st.query_params
 token = query_params.get("token", None)
 
-# ==========================================
-# 2. واجهة أصحاب الصالونات (تفتح عبر الرابط المؤقت)
-# ==========================================
 if token:
     show_logo()
     res = supabase.table("links").select("*").eq("token", token).execute()
@@ -45,7 +38,7 @@ if token:
         st.error("عذراً، هذا الرابط غير صحيح.")
         st.stop()
         
-    link_data = res.data[0]
+    link_data = res.data
     salon_name = link_data["salon_name"]
     expires_at = datetime.datetime.fromisoformat(link_data["expires_at"].replace("Z", "+00:00"))
     
@@ -64,7 +57,6 @@ if token:
     else:
         for sty in stylists:
             sty_id = sty["id"]
-            # تسجيل أو تحديث عدد المشاهدات في السحابة
             act_res = supabase.table("actions").select("*").eq("token", token).eq("stylist_id", sty_id).execute()
             if not act_res.data:
                 supabase.table("actions").insert({
@@ -75,7 +67,7 @@ if token:
                 }).execute()
                 current_choice = "لا يوجد"
             else:
-                act = act_res.data[0]
+                act = act_res.data
                 supabase.table("actions").update({"views": act["views"] + 1}).eq("id", act["id"]).execute()
                 current_choice = act["choice"]
 
@@ -109,9 +101,6 @@ if token:
                         else:
                             st.image(media_url, width=350)
 
-# ==========================================
-# 3. لوحة تحكم الإدارة (محمية بكلمة سر)
-# ==========================================
 else:
     show_logo()
     if "authenticated" not in st.session_state:
@@ -136,7 +125,6 @@ else:
         "📊 متابعة المشاهدات والاختيارات"
     ])
     
-    # التبويب الأول: الإضافة اليدوية ورفع الفيديو للسحابة
     with tab1:
         st.subheader("إضافة بيانات وأعمال مرشحة جديدة")
         with st.form("add_stylist", clear_on_submit=True):
@@ -156,7 +144,6 @@ else:
                         file_ext = uploaded_file.name.split('.')[-1]
                         file_name = f"{code}_{secrets.token_hex(4)}.{file_ext}"
                         file_bytes = uploaded_file.getvalue()
-                        # رفع الملف إلى Supabase Storage
                         supabase.storage.from_("media").upload(
                             path=file_name, 
                             file=file_bytes, 
@@ -178,7 +165,6 @@ else:
                 else:
                     st.error("يرجى إدخال الكود والاسم على الأقل.")
 
-    # التبويب الثاني: الرفع التلقائي عبر ملف إكسل
     with tab2:
         st.subheader("استيراد بيانات المرشحات من ملف Excel")
         st.info("يجب أن يحتوي ملف الإكسل على الأعمدة التالية: code, name, exp, salary, skills, courses")
@@ -208,17 +194,29 @@ else:
             except Exception as e:
                 st.error(f"حدث خطأ أثناء قراءة الملف: {e}")
 
-    # التبويب الثالث: إنشاء رابط مؤقت
     with tab3:
         st.subheader("توليد رابط مؤقت لصاحب صالون")
         salon_name = st.text_input("اسم الصالون")
         days = st.number_input("مدة صلاحية الرابط (بالأيام)", min_value=1, max_value=30, value=7)
-        base_url = st.text_input("رابط موقعك الأساسي (اتركه كما هو بعد الرفع أو ضع رابط Streamlit الخاص بك)", value="http://localhost:8501")
+        base_url = st.text_input("رابط موقعك الأساسي", value="https://streamlit.app")
         
         if st.button("إنشاء الرابط"):
             if salon_name:
                 new_token = secrets.token_urlsafe(16)
                 exp_date = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=days)).isoformat()
-                supabase.table("links").insert({
-                    "token": new_token, 
-                    "salon_name": salon_name, 
+                supabase.table("links").insert({"token": new_token, "salon_name": salon_name, "expires_at": exp_date}).execute()
+                st.success("تم إنشاء الرابط بنجاح! انسخ الرابط التالي وأرسله لصاحب الصالون:")
+                clean_base = base_url.rstrip("/")
+                st.code(f"{clean_base}/?token={new_token}")
+            else:
+                st.error("يرجى كتابة اسم الصالون.")
+
+    with tab4:
+        st.subheader("تقرير تفاعل أصحاب الصالونات")
+        actions_data = supabase.table("actions").select("*").execute().data
+        links_data = {l["token"]: l["salon_name"] for l in supabase.table("links").select("*").execute().data}
+        stylists_data = {s["id"]: (s["code"], s["name"]) for s in supabase.table("stylists").select("*").execute().data}
+        
+        if actions_data:
+            report = []
+            for act in actions_data:
