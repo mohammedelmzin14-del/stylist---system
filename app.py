@@ -4,12 +4,21 @@ import secrets
 import datetime
 import pandas as pd
 import requests
+import cloudinary
+import cloudinary.uploader
 
 # ==========================================
-# 1. إعدادات الاتصال المباشر بالسحابة (Supabase)
+# 1. إعدادات السحابة (Supabase + Cloudinary 25GB)
 # ==========================================
-SUPABASE_URL = "https://aoldbpzhbvbbtvbywowo.supabase.co"
-SUPABASE_KEY ="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFvbGRicHpoYnZiYnR2Ynl3b3dvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwNzQyMzAsImV4cCI6MjExMTY1MDIzMH0.YTx9ms0xU7el0sp1pWQ3Reex-jFfAm1dyAnMkRZXa60"
+SUPABASE_URL = "https://supabase.co"
+SUPABASE_KEY = "ضع_مفتاح_anon_public_الطويل_هنا"
+
+cloudinary.config(
+    cloud_name="dtn3n36b2",
+    api_key="883457869113638",
+    api_secret="Ra30PJXAvsTieGuUsHEmfrMpa6E",
+    secure=True
+)
 
 HEADERS = {
     "apikey": SUPABASE_KEY,
@@ -33,15 +42,16 @@ def db_delete(table, params):
     requests.delete(f"{SUPABASE_URL}/rest/v1/{table}?{params}", headers=HEADERS)
 
 def upload_media(file_name, file_bytes, content_type):
-    up_headers = {
-        "apikey": SUPABASE_KEY,
-        "Authorization": f"Bearer {SUPABASE_KEY}",
-        "Content-Type": content_type
-    }
-    r = requests.post(f"{SUPABASE_URL}/storage/v1/object/media/{file_name}", headers=up_headers, data=file_bytes)
-    if r.status_code == 200:
-        return f"{SUPABASE_URL}/storage/v1/object/public/media/{file_name}"
-    return ""
+    try:
+        res = cloudinary.uploader.upload(
+            file_bytes,
+            public_id=file_name,
+            resource_type="auto"
+        )
+        return res.get("secure_url", "")
+    except Exception as e:
+        st.error(f"خطأ أثناء رفع الملف: {e}")
+        return ""
 
 st.set_page_config(page_title="نظام توظيف مصففات الشعر", layout="wide")
 
@@ -127,7 +137,7 @@ if token:
                 with col2:
                     media_url = sty.get("media_url", "")
                     if media_url:
-                        if media_url.lower().endswith(('.mp4', '.mov', '.avi')):
+                        if any(ext in media_url.lower() for ext in ['.mp4', '.mov', '.avi', '/video/']):
                             st.video(media_url)
                         else:
                             st.image(media_url, width=350)
@@ -177,8 +187,7 @@ else:
                 if code and name:
                     media_url = ""
                     if uploaded_file:
-                        file_ext = uploaded_file.name.split('.')[-1]
-                        file_name = f"{code}_{secrets.token_hex(4)}.{file_ext}"
+                        file_name = f"{code}_{secrets.token_hex(4)}"
                         media_url = upload_media(file_name, uploaded_file.getvalue(), uploaded_file.type)
                         
                     db_insert("stylists", {
@@ -191,11 +200,11 @@ else:
                         "media_url": media_url,
                         "status": "متاحة"
                     })
-                    st.success(f"تم حفظ المرشحة {name} ورفع أعمالها على السحابة بنجاح!")
+                    st.success(f"تم حفظ المرشحة {name} ورفع أعمالها على سحابة Cloudinary بنجاح!")
                 else:
                     st.error("يرجى إدخال الكود والاسم على الأقل.")
 
-       # التبويب 2: الرفع الجماعي عبر Excel
+    # التبويب 2: الرفع الجماعي عبر Excel
     with tab2:
         st.subheader("استيراد بيانات المرشحات من ملف Excel")
         st.info("يجب أن يحتوي ملف الإكسل على الأعمدة التالية: code, name, exp, salary, skills, courses")
@@ -235,81 +244,3 @@ else:
         else:
             stylist_options = {f"{s['code']} - {s['name']} ({s['status']})": s for s in all_stylists}
             selected_label = st.selectbox("اختر المرشحة لتعديل بياناتها أو رفع أعمالها:", list(stylist_options.keys()))
-            selected_sty = stylist_options[selected_label]
-            
-            with st.form("edit_stylist_form"):
-                ec1, ec2 = st.columns(2)
-                new_code = ec1.text_input("الكود", value=selected_sty.get("code", ""))
-                new_name = ec2.text_input("الاسم الحقيقي", value=selected_sty.get("name", ""))
-                new_exp = ec1.number_input("سنوات الخبرة", min_value=0, max_value=40, value=int(selected_sty.get("exp", 0)))
-                new_salary = ec2.text_input("الراتب المطلوب", value=selected_sty.get("salary", ""))
-                new_status = st.selectbox("حالة المرشحة", ["متاحة", "محجوزة"], index=0 if selected_sty.get("status") == "متاحة" else 1)
-                new_skills = st.text_area("المهارات", value=selected_sty.get("skills", ""))
-                new_courses = st.text_area("الكورسات والشهادات", value=selected_sty.get("courses", ""))
-                
-                st.write("---")
-                if selected_sty.get("media_url"):
-                    st.success("يوجد صورة/فيديو مرفق حالياً لهذه المرشحة. يمكنك رفع ملف جديد لاستبداله:")
-                else:
-                    st.warning("لم يتم رفع صورة أو فيديو لأعمال هذه المرشحة بعد:")
-                    
-                new_media = st.file_uploader("ارفع صورة أو فيديو لأعمال المرشحة", type=['png', 'jpg', 'jpeg', 'mp4', 'mov'], key="edit_media")
-                
-                if st.form_submit_button("💾 حفظ التعديلات والمرفقات"):
-                    updated_media_url = selected_sty.get("media_url", "")
-                    if new_media:
-                        file_ext = new_media.name.split('.')[-1]
-                        file_name = f"{new_code}_{secrets.token_hex(4)}.{file_ext}"
-                        updated_media_url = upload_media(file_name, new_media.getvalue(), new_media.type)
-                        
-                    db_update("stylists", f"id=eq.{selected_sty['id']}", {
-                        "code": new_code,
-                        "name": new_name,
-                        "exp": new_exp,
-                        "salary": new_salary,
-                        "status": new_status,
-                        "skills": new_skills,
-                        "courses": new_courses,
-                        "media_url": updated_media_url
-                    })
-                    st.success("تم تحديث بيانات وأعمال المرشحة بنجاح!")
-                    st.rerun()
-
-            if st.button("🗑️ حذف هذه المرشحة نهائياً", type="primary"):
-                db_delete("stylists", f"id=eq.{selected_sty['id']}")
-                st.warning("تم حذف المرشحة من النظام.")
-                st.rerun()
-
-    # التبويب 4: إنشاء رابط مؤقت
-    with tab4:
-        st.subheader("توليد رابط مؤقت لصاحب صالون")
-        salon_name = st.text_input("اسم الصالون")
-        days = st.number_input("مدة صلاحية الرابط (بالأيام)", min_value=1, max_value=30, value=7)
-        base_url = st.text_input("رابط موقعك الأساسي", value="https://streamlit.app")
-        
-        if st.button("إنشاء الرابط"):
-            if salon_name:
-                new_token = secrets.token_urlsafe(16)
-                exp_date = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=days)).isoformat()
-                db_insert("links", {"token": new_token, "salon_name": salon_name, "expires_at": exp_date})
-                st.success("تم إنشاء الرابط بنجاح! انسخ الرابط التالي وأرسله لصاحب الصالون:")
-                clean_base = base_url.rstrip("/")
-                st.code(f"{clean_base}/?token={new_token}")
-            else:
-                st.error("يرجى كتابة اسم الصالون.")
-
-    # التبويب 5: المتابعة والتقارير
-    with tab5:
-        st.subheader("تقرير تفاعل أصحاب الصالونات")
-        actions_data = db_get("actions")
-        links_data = {l["token"]: l["salon_name"] for l in db_get("links")}
-        stylists_data = {s["id"]: (s["code"], s["name"]) for s in db_get("stylists")}
-        
-        if actions_data:
-            report = []
-            for act in actions_data:
-                s_code, s_name = stylists_data.get(act["stylist_id"], ("غير معروف", "غير معروف"))
-                report.append({"الصالون": links_data.get(act["token"], "غير معروف"), "كود المرشحة": s_code, "الاسم الحقيقي": s_name, "عدد المشاهدات": act["views"], "الإجراء المتخذ": act["choice"]})
-            st.table(report)
-        else:
-            st.info("لا توجد مشاهدات أو اختيارات مسجلة حتى الآن.")
