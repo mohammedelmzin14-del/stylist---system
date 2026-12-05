@@ -33,7 +33,8 @@ def db_get(table, params=""):
 
 def db_insert(table, data):
     r = requests.post(f"{SUPABASE_URL}/rest/v1/{table}", headers=HEADERS, json=data)
-    return r.json() if r.status_code in [200, 201] else []
+    return r.json() if (r.status_code in [200, 201] and r.text.strip()) else []
+
 
 def db_update(table, params, data):
     requests.patch(f"{SUPABASE_URL}/rest/v1/{table}?{params}", headers=HEADERS, json=data)
