@@ -240,7 +240,7 @@ else:
                 else:
                     st.error("يرجى إدخال الكود والاسم على الأقل.")
 
-    # القسم 2: الرفع الجماعي عبر Excel
+        # القسم 2: الرفع الجماعي عبر Excel
     elif menu == "📥 رفع Excel":
         st.subheader("استيراد بيانات المرشحات من ملف Excel")
         st.info("يجب أن يحتوي ملف الإكسل على الأعمدة التالية: code, name, exp, salary, skills, courses")
@@ -252,7 +252,7 @@ else:
                 st.write("معاينة البيانات التي سيتم رفعها:")
                 st.dataframe(df)
                 
-                                if st.button("تأكيد وحفظ جميع المرشحات في السحابة"):
+                if st.button("تأكيد وحفظ جميع المرشحات في السحابة"):
                     records = []
                     for _, row in df.iterrows():
                         try:
@@ -275,4 +275,3 @@ else:
                         st.error("تعذر الحفظ في قاعدة البيانات.")
             except Exception as e:
                 st.error(f"حدث خطأ أثناء قراءة الملف: {e}")
-
