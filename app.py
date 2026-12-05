@@ -245,8 +245,8 @@ else:
                     else:
                         st.error("تعذر الحفظ في قاعدة البيانات.")
             except Exception as e:
-                st.error(f"حدث خطأ أثناء قراءة الملف: {e}")
-ts", "order=id.desc")
+                        all_stylists = db_get("stylists", "order=id.desc")
+
     with tab3:
         st.subheader("تعديل بيانات المرشحات وإرفاق الصور والفيديوهات")
         all_stylists = db_get("stylists", "order=id.desc")
