@@ -335,7 +335,7 @@ else:
         st.subheader("توليد رابط وكود دخول لصاحب صالون")
         salon_name = st.text_input("اسم الصالون")
         days = st.number_input("مدة صلاحية الرابط (بالأيام)", min_value=1, max_value=30, value=7)
-       base_url = st.text_input("رابط موقعك الأساسي", value="https://triple-r-agency.streamlit.app")
+        base_url = st.text_input("رابط موقعك الأساسي", value="https://triple-r-agency.streamlit.app")
 
         
         if st.button("إنشاء الرابط والكود"):
