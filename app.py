@@ -252,5 +252,27 @@ else:
                 st.write("معاينة البيانات التي سيتم رفعها:")
                 st.dataframe(df)
                 
-                if st.button("تأكيد وحفظ جميع المرشحات في السحابة"):
+                                if st.button("تأكيد وحفظ جميع المرشحات في السحابة"):
                     records = []
+                    for _, row in df.iterrows():
+                        try:
+                            exp_val = int(float(row.get('exp', 0)))
+                        except Exception:
+                            exp_val = 0
+                        records.append({
+                            "code": str(row.get('code', '')),
+                            "name": str(row.get('name', '')),
+                            "skills": str(row.get('skills', '')),
+                            "courses": str(row.get('courses', '')),
+                            "salary": str(row.get('salary', '')),
+                            "exp": exp_val,
+                            "media_url": "",
+                            "status": "متاحة"
+                        })
+                    if db_insert("stylists", records):
+                        st.success(f"تم استيراد وحفظ عدد ({len(records)}) مرشحة في السحابة بنجاح!")
+                    else:
+                        st.error("تعذر الحفظ في قاعدة البيانات.")
+            except Exception as e:
+                st.error(f"حدث خطأ أثناء قراءة الملف: {e}")
+
