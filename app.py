@@ -74,8 +74,9 @@ def show_logo():
     elif os.path.exists("logo.jpg"):
         st.image("logo.jpg", width=180)
 
-query_params = st.query_params
-token = query_params.get("token", None)
+raw_token = st.query_params.get("token", "")
+token = raw_token[0] if isinstance(raw_token, list) else str(raw_token).strip()
+
 
 
 # ==========================================
