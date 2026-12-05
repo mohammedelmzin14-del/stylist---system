@@ -244,3 +244,86 @@ else:
         else:
             stylist_options = {f"{s['code']} - {s['name']} ({s['status']})": s for s in all_stylists}
             selected_label = st.selectbox("اختر المرشحة لتعديل بياناتها أو رفع أعمالها:", list(stylist_options.keys()))
+            selected_sty = stylist_options[selected_label]
+            
+            with st.form("edit_stylist_form"):
+                ec1, ec2 = st.columns(2)
+                new_code = ec1.text_input("الكود", value=selected_sty.get("code", ""))
+                new_name = ec2.text_input("الاسم الحقيقي", value=selected_sty.get("name", ""))
+                new_exp = ec1.number_input("سنوات الخبرة", min_value=0, max_value=40, value=int(selected_sty.get("exp", 0)))
+                new_salary = ec2.text_input("الراتب المطلوب", value=selected_sty.get("salary", ""))
+                new_status = st.selectbox("حالة المرشحة", ["متاحة", "محجوزة"], index=0 if selected_sty.get("status") == "متاحة" else 1)
+                new_skills = st.text_area("المهارات", value=selected_sty.get("skills", ""))
+                new_courses = st.text_area("الكورسات والشهادات", value=selected_sty.get("courses", ""))
+                
+                st.write("---")
+                if selected_sty.get("media_url"):
+                    st.success("يوجد صورة/فيديو مرفق حالياً لهذه المرشحة. يمكنك رفع ملف جديد لاستبداله:")
+                else:
+                    st.warning("لم يتم رفع صورة أو فيديو لأعمال هذه المرشحة بعد:")
+                    
+                new_media = st.file_uploader("ارفع صورة أو فيديو لأعمال المرشحة", type=['png', 'jpg', 'jpeg', 'mp4', 'mov'], key="edit_media")
+                
+                if st.form_submit_button("💾 حفظ التعديلات والمرفقات"):
+                    updated_media_url = selected_sty.get("media_url", "")
+                    if new_media:
+                        file_name = f"{new_code}_{secrets.token_hex(4)}"
+                        updated_media_url = upload_media(file_name, new_media.getvalue(), new_media.type)
+                        
+                    db_update("stylists", f"id=eq.{selected_sty['id']}", {
+                        "code": new_code,
+                        "name": new_name,
+                        "exp": new_exp,
+                        "salary": new_salary,
+                        "status": new_status,
+                        "skills": new_skills,
+                        "courses": new_courses,
+                        "media_url": updated_media_url
+                    })
+                    st.success("تم تحديث بيانات وأعمال المرشحة بنجاح!")
+                    st.rerun()
+
+            if st.button("🗑️ حذف هذه المرشحة نهائياً", type="primary"):
+                db_delete("stylists", f"id=eq.{selected_sty['id']}")
+                st.warning("تم حذف المرشحة من النظام.")
+                st.rerun()
+
+    # التبويب 4: إنشاء رابط مؤقت
+    with tab4:
+        st.subheader("توليد رابط مؤقت لصاحب صالون")
+        salon_name = st.text_input("اسم الصالون")
+        days = st.number_input("مدة صلاحية الرابط (بالأيام)", min_value=1, max_value=30, value=7)
+        base_url = st.text_input("رابط موقعك الأساسي", value="https://streamlit.app")
+        
+        if st.button("إنشاء الرابط"):
+            if salon_name:
+                new_token = secrets.token_urlsafe(16)
+                exp_date = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=days)).isoformat()
+                db_insert("links", {"token": new_token, "salon_name": salon_name, "expires_at": exp_date})
+                st.success("تم إنشاء الرابط بنجاح! انسخ الرابط التالي وأرسله لصاحب الصالون:")
+                clean_base = base_url.rstrip("/")
+                st.code(f"{clean_base}/?token={new_token}")
+            else:
+                st.error("يرجى كتابة اسم الصالون.")
+
+    # التبويب 5: المتابعة والتقارير
+    with tab5:
+        st.subheader("تقرير تفاعل أصحاب الصالونات")
+        actions_data = db_get("actions")
+        links_data = {l["token"]: l["salon_name"] for l in db_get("links")}
+        stylists_data = {s["id"]: (s["code"], s["name"]) for s in db_get("stylists")}
+        
+        if actions_data:
+            report = []
+            for act in actions_data:
+                s_code, s_name = stylists_data.get(act["stylist_id"], ("غير معروف", "غير معروف"))
+                report.append({
+                    "الصالون": links_data.get(act["token"], "غير معروف"),
+                    "كود المرشحة": s_code,
+                    "الاسم الحقيقي": s_name,
+                    "عدد المشاهدات": act["views"],
+                    "الإجراء المتخذ": act["choice"]
+                })
+            st.table(report)
+        else:
+            st.info("لا توجد مشاهدات أو اختيارات مسجلة حتى الآن.")
