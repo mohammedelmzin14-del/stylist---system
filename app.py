@@ -246,9 +246,16 @@ else:
                         st.error("تعذر الحفظ في قاعدة البيانات.")
             except Exception as e:
                 st.error(f"حدث خطأ أثناء قراءة الملف: {e}")
-
+ts", "order=id.desc")
     with tab3:
         st.subheader("تعديل بيانات المرشحات وإرفاق الصور والفيديوهات")
         all_stylists = db_get("stylists", "order=id.desc")
         
         if not all_stylists:
+            st.info("لا توجد مرشحات مسجلات في النظام حالياً.")
+        else:
+            stylist_options = {f"{s.get('code', '')} - {s.get('name', '')} ({s.get('status', 'متاحة')})": s for s in all_stylists}
+            selected_label = st.selectbox("اختر المرشحة لتعديل بياناتها أو رفع أعمالها:", list(stylist_options.keys()))
+            selected_sty = stylist_options[selected_label]
+        
+       
