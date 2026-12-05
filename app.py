@@ -163,17 +163,38 @@ else:
             else:
                 st.error("كلمة المرور غير صحيحة!")
         st.stop()
+# ==========================================
+# 3. لوحة تحكم الإدارة
+# ==========================================
+else:
+    show_logo()
+    if "authenticated" not in st.session_state:
+        st.session_state.authenticated = False
+
+    if not st.session_state.authenticated:
+        st.title("تسجيل دخول الإدارة 🔒")
+        password = st.text_input("أدخل كلمة المرور للدخول للوحة التحكم:", type="password")
+        if st.button("دخول"):
+            if password == "123456":
+                st.session_state.authenticated = True
+                st.rerun()
+            else:
+                st.error("كلمة المرور غير صحيحة!")
+        st.stop()
 
     st.title("لوحة تحكم الإدارة - نظام التوظيف 🛠️")
+    
+    if st.button("🔄 تحديث البيانات"):
+        st.rerun()
+
     tab1, tab2, tab3, tab4, tab5 = st.tabs([
-        "➕ إضافة مرشحة يدوياً", 
-        "📥 رفع جماعي (Excel)", 
-        "🖼️ إدارة المرشحات وإرفاق الأعمال",
-        "🔗 إنشاء رابط لصالون", 
-        "📊 متابعة المشاهدات والاختيارات"
+        "➕ إضافة مرشحة", 
+        "📥 رفع Excel", 
+        "🖼️ إدارة المرشحات",
+        "🔗 إنشاء رابط", 
+        "📊 المشاهدات والاختيارات"
     ])
     
-    # التبويب 1: الإضافة اليدوية
     with tab1:
         st.subheader("إضافة بيانات وأعمال مرشحة جديدة")
         with st.form("add_stylist", clear_on_submit=True):
@@ -209,7 +230,6 @@ else:
                 else:
                     st.error("يرجى إدخال الكود والاسم على الأقل.")
 
-    # التبويب 2: الرفع الجماعي عبر Excel
     with tab2:
         st.subheader("استيراد بيانات المرشحات من ملف Excel")
         st.info("يجب أن يحتوي ملف الإكسل على الأعمدة التالية: code, name, exp, salary, skills, courses")
@@ -241,10 +261,101 @@ else:
                     if db_insert("stylists", records):
                         st.success(f"تم استيراد وحفظ عدد ({len(records)}) مرشحة في السحابة بنجاح!")
                     else:
-                        st.error("تعذر الحفظ في قاعدة البيانات، تأكد من بيانات الربط.")
+                        st.error("تعذر الحفظ في قاعدة البيانات.")
             except Exception as e:
                 st.error(f"حدث خطأ أثناء قراءة الملف: {e}")
 
-    # التبويب 3: إدارة المرشحات وإرفاق الصور والفيديوهات
     with tab3:
         st.subheader("تعديل بيانات المرشحات وإرفاق الصور والفيديوهات")
+        all_stylists = db_get("stylists", "order=id.desc")
+        
+        if not all_stylists:
+            st.info("لا توجد مرشحات مسجلات في النظام حالياً.")
+        else:
+            stylist_options = {f"{s.get('code', '')} - {s.get('name', '')} ({s.get('status', 'متاحة')})": s for s in all_stylists}
+            selected_label = st.selectbox("اختر المرشحة لتعديل بياناتها أو رفع أعمالها:", list(stylist_options.keys()))
+            selected_sty = stylist_options[selected_label]
+            
+            with st.form("edit_stylist_form"):
+                ec1, ec2 = st.columns(2)
+                new_code = ec1.text_input("الكود", value=selected_sty.get("code", ""))
+                new_name = ec2.text_input("الاسم الحقيقي", value=selected_sty.get("name", ""))
+                new_exp = ec1.number_input("سنوات الخبرة", min_value=0, max_value=40, value=int(selected_sty.get("exp", 0)))
+                new_salary = ec2.text_input("الراتب المطلوب", value=selected_sty.get("salary", ""))
+                new_status = st.selectbox("حالة المرشحة", ["متاحة", "محجوزة"], index=0 if selected_sty.get("status") == "متاحة" else 1)
+                new_skills = st.text_area("المهارات", value=selected_sty.get("skills", ""))
+                new_courses = st.text_area("الكورسات والشهادات", value=selected_sty.get("courses", ""))
+                
+                st.write("---")
+                if selected_sty.get("media_url"):
+                    st.success("يوجد صورة/فيديو مرفق حالياً لهذه المرشحة. يمكنك رفع ملف جديد لاستبداله:")
+                else:
+                    st.warning("لم يتم رفع صورة أو فيديو لأعمال هذه المرشحة بعد:")
+                    
+                new_media = st.file_uploader("ارفع صورة أو فيديو لأعمال المرشحة", type=['png', 'jpg', 'jpeg', 'mp4', 'mov'], key="edit_media")
+                
+                if st.form_submit_button("💾 حفظ التعديلات والمرفقات"):
+                    updated_media_url = selected_sty.get("media_url", "")
+                    if new_media:
+                        file_name = f"{new_code}_{secrets.token_hex(4)}"
+                        updated_media_url = upload_media(file_name, new_media.getvalue())
+                        
+                    db_update("stylists", f"id=eq.{selected_sty['id']}", {
+                        "code": new_code,
+                        "name": new_name,
+                        "exp": new_exp,
+                        "salary": new_salary,
+                        "status": new_status,
+                        "skills": new_skills,
+                        "courses": new_courses,
+                        "media_url": updated_media_url
+                    })
+                    st.success("تم تحديث بيانات وأعمال المرشحة بنجاح!")
+                    st.rerun()
+
+            if st.button("🗑️ حذف هذه المرشحة نهائياً", type="primary"):
+                db_delete("stylists", f"id=eq.{selected_sty['id']}")
+                st.warning("تم حذف المرشحة من النظام.")
+                st.rerun()
+
+    with tab4:
+        st.subheader("توليد رابط مؤقت لصاحب صالون")
+        salon_name = st.text_input("اسم الصالون", key="salon_input")
+        days = st.number_input("مدة صلاحية الرابط (بالأيام)", min_value=1, max_value=30, value=7, key="days_input")
+        base_url = st.text_input("رابط موقعك الأساسي", value="https://streamlit.app", key="url_input")
+        
+        if st.button("إنشاء الرابط", key="create_link_btn"):
+            if salon_name:
+                new_token = secrets.token_urlsafe(16)
+                exp_date = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=days)).isoformat()
+                if db_insert("links", {"token": new_token, "salon_name": salon_name, "expires_at": exp_date}):
+                    st.success("تم إنشاء الرابط بنجاح! انسخ الرابط التالي وأرسله لصاحب الصالون:")
+                    clean_base = base_url.rstrip("/")
+                    st.code(f"{clean_base}/?token={new_token}")
+                else:
+                    st.error("تعذر إنشاء الرابط، يرجى المحاولة مرة أخرى.")
+            else:
+                st.error("يرجى كتابة اسم الصالون.")
+
+    with tab5:
+        st.subheader("تقرير تفاعل أصحاب الصالونات")
+        actions_data = db_get("actions")
+        links_data = {l.get("token"): l.get("salon_name") for l in db_get("links")}
+        stylists_data = {s.get("id"): (s.get("code"), s.get("name")) for s in db_get("stylists")}
+        
+        if actions_data:
+            report = []
+            for act in actions_data:
+                s_code, s_name = stylists_data.get(act.get("stylist_id"), ("غير معروف", "غير معروف"))
+                report.append({
+                    "الصالون": links_data.get(act.get("token"), "غير معروف"),
+                    "كود المرشحة": s_code,
+                    "الاسم الحقيقي": s_name,
+                    "عدد المشاهدات": act.get("views", 0),
+                    "الإجراء المتخذ": act.get("choice", "لا يوجد")
+                })
+            st.table(report)
+        else:
+            st.info("لا توجد مشاهدات أو اختيارات مسجلة حتى الآن.")
+
+   
